@@ -19,6 +19,7 @@
 #include <linux/iio/events.h>
 #include <linux/iio/sysfs.h>
 #include <linux/iio/types.h>
+#include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/version.h>
 
@@ -103,6 +104,10 @@ struct shub_iio_device {
 };
 
 static struct shub_iio_device *iio_list[SENSOR_TYPE_LEGACY_MAX];
+
+#ifndef CONFIG_SHUB_MODULE
+static struct platform_device *iio_parent;
+#endif
 
 static struct iio_dev* get_iio_device(int type)
 {
@@ -216,6 +221,11 @@ void remove_indio_dev(void)
 			kfree(iio_list[i]);
 		}
 	}
+
+#ifndef CONFIG_SHUB_MODULE
+	platform_device_unregister(iio_parent);
+	iio_parent = NULL;
+#endif
 }
 
 static inline void set_channel_spec(struct iio_chan_spec *iio_channel, int realbits_size, int repeat_size)
@@ -240,6 +250,16 @@ int __mockable initialize_indio_dev(struct device *dev)
 	int repeat_size = 0;
 	int bytes = 0;
 	struct iio_probe_device iio_dev_probe;
+
+#ifndef CONFIG_SHUB_MODULE
+	/* A14 ueventd.rc only grants access below /sys/devices/platform/shub */
+	iio_parent = platform_device_register_simple("shub", PLATFORM_DEVID_NONE, NULL, 0);
+	if (IS_ERR(iio_parent)) {
+		shub_errf("fail to register iio parent device");
+		return PTR_ERR(iio_parent);
+	}
+	dev = &iio_parent->dev;
+#endif
 
 	for (iter = 0 ; iter < (sizeof(iio_probe_list)/sizeof(iio_dev_probe)); iter++) {
 		iio_dev_probe = iio_probe_list[iter];
